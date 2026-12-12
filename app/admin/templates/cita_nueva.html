@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Nueva cita{% endblock %}
+{% block content %}
+<h1>Nueva cita</h1>
+<form method="post" action="/admin/citas/nueva" class="card" style="max-width:720px">
+  <div class="grid2">
+    <div>
+      <label for="telefono">Celular (con indicativo)</label>
+      <input id="telefono" name="telefono" required placeholder="573001234567" value="{{ values.telefono }}">
+    </div>
+    <div>
+      <label for="nombre">Nombre</label>
+      <input id="nombre" name="nombre" placeholder="Nombre de la clienta" value="{{ values.nombre }}">
+    </div>
+    <div>
+      <label for="servicio">Servicio</label>
+      <select id="servicio" name="servicio" required>
+        {% for s in services %}
+          <option value="{{ s.id }}" {{ 'selected' if values.servicio == s.id|string }}>{{ s.name }} · {{ s.duration_min }} min · {{ s.price | precio }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="trabajadora">Trabajadora</label>
+      <select id="trabajadora" name="trabajadora" required>
+        {% for s in staff %}
+          <option value="{{ s.id }}" {{ 'selected' if values.trabajadora == s.id|string }}>{{ s.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="fecha">Fecha</label>
+      <input id="fecha" type="date" name="fecha" required value="{{ values.fecha }}">
+    </div>
+    <div>
+      <label for="hora">Hora</label>
+      <input id="hora" type="time" name="hora" required step="300" value="{{ values.hora or '' }}">
+    </div>
+  </div>
+
+  <label>Horarios libres <small class="muted">(toca uno para elegirlo)</small></label>
+  <div id="slots" class="slots"><small class="muted">Cargando…</small></div>
+
+  <label for="notas">Notas</label>
+  <textarea id="notas" name="notas" rows="2" placeholder="Diseño, alergias, etc.">{{ values.notas or '' }}</textarea>
+
+  <label class="inline"><input type="checkbox" name="forzar" {{ 'checked' if values.forzar }}>
+    Forzar aunque esté fuera del horario o en un bloqueo (nunca permite cruzar citas)</label>
+
+  <p><button class="primary">Guardar cita</button></p>
+</form>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  async function loadSlots() {
+    const box = $("slots");
+    if (!$("servicio").value || !$("trabajadora").value || !$("fecha").value) { box.innerHTML = ""; return; }
+    const params = new URLSearchParams({servicio: $("servicio").value, trabajadora: $("trabajadora").value, fecha: $("fecha").value});
+    const resp = await fetch("/admin/api/disponibilidad?" + params);
+    const slots = resp.ok ? await resp.json() : [];
+    box.innerHTML = slots.length ? "" : '<small class="muted">Sin horarios libres ese día.</small>';
+    for (const s of slots) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = s.label;
+      b.onclick = () => { $("hora").value = s.hora; };
+      box.appendChild(b);
+    }
+  }
+  ["servicio", "trabajadora", "fecha"].forEach((id) => $(id).addEventListener("change", loadSlots));
+  loadSlots();
+</script>
+{% endblock %}

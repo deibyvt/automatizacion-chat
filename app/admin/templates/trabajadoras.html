@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Trabajadoras{% endblock %}
+{% block content %}
+<h1>Trabajadoras</h1>
+<table>
+  <thead><tr><th>Nombre</th><th>Servicios</th><th>Horario semanal</th><th>Estado</th></tr></thead>
+  <tbody>
+  {% for s in staff %}
+    <tr>
+      <td><a href="/admin/trabajadoras/{{ s.id }}"><b>{{ s.name }}</b></a>{% if s.phone %}<br><small>{{ s.phone }}</small>{% endif %}</td>
+      <td><small>{{ s.services | map(attribute='name') | join(', ') or '—' }}</small></td>
+      <td><small>
+        {% for h in s.hours %}{{ DIAS_SEMANA[h.weekday][:3] }} {{ h.start | hora }}–{{ h.end | hora }}{% if not loop.last %}<br>{% endif %}{% else %}Sin horario{% endfor %}
+      </small></td>
+      <td>{% if s.active %}<span class="pill completada">activa</span>{% else %}<span class="pill cancelada">inactiva</span>{% endif %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="4" class="muted">Aún no hay trabajadoras.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<h2>Agregar trabajadora</h2>
+<form method="post" action="/admin/trabajadoras" class="card" style="max-width:520px">
+  <div class="grid2">
+    <div><label for="nombre">Nombre</label><input id="nombre" name="nombre" required></div>
+    <div><label for="telefono">Celular (opcional)</label><input id="telefono" name="telefono"></div>
+  </div>
+  <p><button class="primary">Agregar</button> <small class="muted">Luego ajustas su horario y servicios.</small></p>
+</form>
+{% endblock %}

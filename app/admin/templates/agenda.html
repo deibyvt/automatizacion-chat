@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Agenda{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <a class="btn" href="/admin/agenda?fecha={{ prev_day.isoformat() }}">←</a>
+  <form method="get" action="/admin/agenda" style="display:flex;gap:.4rem">
+    <input type="date" name="fecha" value="{{ day.isoformat() }}" onchange="this.form.submit()" style="width:auto">
+  </form>
+  <a class="btn" href="/admin/agenda?fecha={{ next_day.isoformat() }}">→</a>
+  {% if day != today %}<a class="btn" href="/admin/agenda">Hoy</a>{% endif %}
+  <h1 style="margin:0 .5rem">{{ day | dia_largo | capitalize }}</h1>
+  <span class="spacer"></span>
+  <div class="stats">
+    <div class="stat"><small>Citas</small><b>{{ total }}</b></div>
+    <div class="stat"><small>Ingresos estimados</small><b>{{ ingresos | precio }}</b></div>
+  </div>
+  <a class="btn primary" href="/admin/citas/nueva?fecha={{ day.isoformat() }}">+ Nueva cita</a>
+</div>
+
+{% if not columns %}
+  <div class="card">No hay trabajadoras activas. <a href="/admin/trabajadoras">Agrega la primera</a>.</div>
+{% endif %}
+
+<div class="agenda">
+{% for col in columns %}
+  <div class="card col">
+    <h3>{{ col.staff.name }}{% if not col.staff.active %} <small>(inactiva)</small>{% endif %}</h3>
+    <small>
+      {% if col.blocks %}
+        {% for a, b in col.blocks %}{{ a | hora }} – {{ b | hora }}{% if not loop.last %} · {% endif %}{% endfor %}
+      {% else %}No trabaja este día{% endif %}
+    </small>
+
+    {% for off in col.offs %}
+      <div class="off">⛔ {{ off.start | hora }} – {{ off.end | hora }} · {{ off.reason or "Bloqueo" }}</div>
+    {% endfor %}
+
+    {% for a in col.appts %}
+      <div class="appt {{ a.status }}">
+        <div><span class="time">{{ a.start | hora }} – {{ a.end | hora }}</span> · {{ a.service.name }}</div>
+        <div>
+          <a href="/admin/clientes/{{ a.client.id }}">{{ a.client.name or "Sin nombre" }}</a>
+          · <a href="https://wa.me/{{ a.client.phone }}" target="_blank" rel="noopener">{{ a.client.phone }}</a>
+        </div>
+        {% if a.notes %}<div><small>📝 {{ a.notes }}</small></div>{% endif %}
+        <div class="actions">
+          <span class="pill {{ a.status }}">{{ a.status.replace('_', ' ') }}</span>
+          {% for estado, label in [("completada", "✔ Atendida"), ("no_asistio", "No vino"), ("cancelada", "Cancelar"), ("confirmada", "Reactivar")] %}
+            {% if estado != a.status and not (estado == "confirmada" and a.status == "confirmada") %}
+              <form method="post" action="/admin/citas/{{ a.id }}/estado"
+                    {% if estado == "cancelada" %}onsubmit="return confirm('¿Cancelar esta cita?')"{% endif %}>
+                <input type="hidden" name="estado" value="{{ estado }}">
+                <input type="hidden" name="volver" value="/admin/agenda?fecha={{ day.isoformat() }}">
+                <button class="small {{ 'danger' if estado == 'cancelada' }}">{{ label }}</button>
+              </form>
+            {% endif %}
+          {% endfor %}
+        </div>
+        <small>{{ "📱 WhatsApp" if a.source == "whatsapp" else "🖥️ Panel" }}</small>
+      </div>
+    {% else %}
+      <p class="muted">Sin citas.</p>
+    {% endfor %}
+  </div>
+{% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}{{ staff.name }}{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <a href="/admin/trabajadoras">← Trabajadoras</a>
+  <h1 style="margin:0">{{ staff.name }}</h1>
+</div>
+
+<form method="post" class="card">
+  <div class="grid2">
+    <div><label for="nombre">Nombre</label><input id="nombre" name="nombre" value="{{ staff.name }}" required></div>
+    <div><label for="telefono">Celular</label><input id="telefono" name="telefono" value="{{ staff.phone or '' }}"></div>
+  </div>
+  <label class="inline" style="margin-top:.8rem"><input type="checkbox" name="activa" {{ 'checked' if staff.active }}> Activa (recibe citas)</label>
+
+  <h2>Servicios que realiza</h2>
+  {% set mine = staff.services | map(attribute='id') | list %}
+  {% for s in services %}
+    <label class="inline"><input type="checkbox" name="servicios" value="{{ s.id }}" {{ 'checked' if s.id in mine }}> {{ s.name }}{% if not s.active %} <small>(inactivo)</small>{% endif %}</label>
+  {% endfor %}
+
+  <h2>Horario semanal</h2>
+  <p class="muted" style="margin-top:0">Deja vacío el día que no trabaja. Usa el segundo bloque si tiene pausa (ej. almuerzo).</p>
+  <table class="hours">
+    <thead><tr><th>Día</th><th>Bloque 1</th><th>Bloque 2 (opcional)</th></tr></thead>
+    <tbody>
+    {% for d in range(7) %}
+      {% set blocks = grid[d] %}
+      <tr>
+        <td><b>{{ DIAS_SEMANA[d] }}</b></td>
+        {% for b in [1, 2] %}
+          {% set h = blocks[b - 1] if blocks | length >= b else none %}
+          <td>
+            <input type="time" name="d{{ d }}_b{{ b }}_ini" value="{{ h.start.strftime('%H:%M') if h else '' }}" step="900">
+            –
+            <input type="time" name="d{{ d }}_b{{ b }}_fin" value="{{ h.end.strftime('%H:%M') if h else '' }}" step="900">
+          </td>
+        {% endfor %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p><button class="primary">Guardar cambios</button></p>
+</form>
+
+<div class="card">
+  <h2 style="margin-top:0">Bloqueos (vacaciones, permisos, citas médicas…)</h2>
+  {% for off in offs %}
+    <div class="off" style="display:flex;justify-content:space-between;align-items:center">
+      <span>⛔ {{ off.start | dia_corto }} {{ off.start | hora }} → {{ off.end | dia_corto }} {{ off.end | hora }} · {{ off.reason or "Sin motivo" }}</span>
+      <form method="post" action="/admin/bloqueos/{{ off.id }}/eliminar"><button class="small danger">Quitar</button></form>
+    </div>
+  {% else %}
+    <p class="muted">Sin bloqueos próximos.</p>
+  {% endfor %}
+
+  <form method="post" action="/admin/trabajadoras/{{ staff.id }}/bloqueos" style="margin-top:1rem">
+    <div class="grid2">
+      <div><label for="inicio">Desde</label><input id="inicio" type="datetime-local" name="inicio" required></div>
+      <div><label for="fin">Hasta</label><input id="fin" type="datetime-local" name="fin" required></div>
+      <div><label for="motivo">Motivo</label><input id="motivo" name="motivo" placeholder="Vacaciones"></div>
+    </div>
+    <p><button>Agregar bloqueo</button></p>
+  </form>
+</div>
+{% endblock %}

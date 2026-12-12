@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Panel{% endblock %} · {{ settings.business_name }}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <span class="brand">💅 {{ settings.business_name }}</span>
+  {% set path = request.url.path %}
+  <nav>
+    <a href="/admin/agenda" class="{{ 'active' if path.startswith('/admin/agenda') }}">Agenda</a>
+    <a href="/admin/citas/nueva" class="{{ 'active' if path.startswith('/admin/citas') }}">Nueva cita</a>
+    <a href="/admin/clientes" class="{{ 'active' if path.startswith('/admin/clientes') }}">Clientes</a>
+    <a href="/admin/conversaciones" class="{{ 'active' if path.startswith('/admin/conversaciones') }}">
+      Conversaciones {% if pending_humans %}<span class="badge" title="Esperando a una persona">{{ pending_humans }}</span>{% endif %}
+    </a>
+    <a href="/admin/trabajadoras" class="{{ 'active' if path.startswith('/admin/trabajadoras') }}">Trabajadoras</a>
+    <a href="/admin/servicios" class="{{ 'active' if path.startswith('/admin/servicios') }}">Servicios</a>
+  </nav>
+</header>
+<main>
+  {% if msg %}<div class="flash ok">{{ msg }}</div>{% endif %}
+  {% if err %}<div class="flash err">{{ err }}</div>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

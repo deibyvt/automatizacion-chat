@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Clientes{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <h1 style="margin:0">Clientes</h1>
+  <span class="spacer"></span>
+  <form method="get" style="display:flex;gap:.4rem">
+    <input name="q" value="{{ q }}" placeholder="Buscar por nombre o celular" style="width:260px">
+    <button>Buscar</button>
+  </form>
+</div>
+<table>
+  <thead><tr><th>Nombre</th><th>Celular</th><th>Citas</th><th>Última / próxima</th><th>Desde</th></tr></thead>
+  <tbody>
+  {% for client, count, last in rows %}
+    <tr>
+      <td><a href="/admin/clientes/{{ client.id }}">{{ client.name or "Sin nombre" }}</a></td>
+      <td><a href="https://wa.me/{{ client.phone }}" target="_blank" rel="noopener">{{ client.phone }}</a></td>
+      <td>{{ count }}</td>
+      <td>{% if last %}{{ last | dia_corto }} {{ last | hora }}{% if last > now %} <span class="pill">próxima</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td><small>{{ client.created_at | dia_corto }} {{ client.created_at.year }}</small></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="5" class="muted">Aún no hay clientes. Aparecen aquí apenas escriben al WhatsApp.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
