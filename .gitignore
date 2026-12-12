@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Secretos y datos locales
+.env
+data/
+*.db
+*.db-journal
+
+# Sistema / editores
+.DS_Store
+.vscode/
+.idea/
