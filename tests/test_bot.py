@@ -26,8 +26,11 @@ class Chat:
         return self.last
 
     def tap(self, title_part):
-        """Toca la opción cuyo título contiene el texto dado."""
-        opt = next(o for r in self.last for o in r.options if title_part in o.title)
+        """Toca la opción con ese título exacto o, si no hay, la primera que lo contenga."""
+        options = [o for r in self.last for o in r.options]
+        opt = next((o for o in options if o.title == title_part), None) or next(
+            o for o in options if title_part in o.title
+        )
         return self.say(opt.title, option_id=opt.id)
 
     @property

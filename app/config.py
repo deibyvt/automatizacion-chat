@@ -47,14 +47,18 @@ class Settings:
     whatsapp_app_secret: str = os.getenv("WHATSAPP_APP_SECRET", "")
     whatsapp_api_version: str = os.getenv("WHATSAPP_API_VERSION", "v23.0")
 
-    # Panel de administración
-    admin_user: str = os.getenv("ADMIN_USER", "admin")
-    admin_password: str = os.getenv("ADMIN_PASSWORD", "")
+    # Celulares de la dueña/administración (separados por coma, formato 573001234567).
+    # Estos números ven el menú de administración en WhatsApp.
+    admin_phones_raw: str = os.getenv("ADMIN_PHONES", "")
 
     @property
     def info_text(self) -> str:
         # En el .env los saltos de línea se escriben como \n
         return self.business_info.replace("\\n", "\n")
+
+    @property
+    def admin_phones(self) -> set[str]:
+        return {"".join(c for c in p if c.isdigit()) for p in self.admin_phones_raw.split(",") if p.strip()}
 
     @property
     def tz(self) -> ZoneInfo:

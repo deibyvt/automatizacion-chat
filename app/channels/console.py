@@ -3,7 +3,8 @@
     python -m app.channels.console
     python -m app.channels.console --telefono 573001112233 --nombre "María"
 
-Usa la misma base de datos que el panel, así que las citas que agendes aquí se ven allá.
+Con el celular de una trabajadora o de ADMIN_PHONES verás el menú del equipo:
+    python -m app.channels.console --telefono 573000000001     # Ana (datos de ejemplo)
 """
 
 from __future__ import annotations
@@ -40,8 +41,12 @@ def main() -> None:
                 replies = process_incoming(db, Incoming(phone=args.telefono, text=text, name=args.nombre))
             if not replies:
                 print("Bot: (en pausa: atiende una persona del equipo)\n")
+                continue
             for reply in replies:
-                print(f"Bot: {render(reply)}\n")
+                if reply.to and reply.to != args.telefono:
+                    print(f"   📨 [mensaje enviado a {reply.to}]\n   {render(reply)}\n")
+                else:
+                    print(f"Bot: {render(reply)}\n")
     except (KeyboardInterrupt, EOFError):
         print("\n¡Chao! 👋")
 

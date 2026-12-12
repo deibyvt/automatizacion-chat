@@ -28,6 +28,10 @@ COMPLETADA = "completada"
 NO_ASISTIO = "no_asistio"
 ESTADOS_CITA = [CONFIRMADA, COMPLETADA, NO_ASISTIO, CANCELADA]
 
+# Roles del equipo
+TRABAJADORA = "trabajadora"
+DUENA = "duena"
+
 DIAS_SEMANA = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
 
 
@@ -61,7 +65,8 @@ class Staff(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(80))
-    phone: Mapped[str | None] = mapped_column(String(20))
+    phone: Mapped[str | None] = mapped_column(String(20), index=True)  # con este número entra al menú del equipo
+    role: Mapped[str] = mapped_column(String(20), default=TRABAJADORA)  # trabajadora | duena
     active: Mapped[bool] = mapped_column(default=True)
 
     services: Mapped[list[Service]] = relationship(secondary=staff_services, back_populates="staff")
@@ -151,7 +156,7 @@ class Conversation(Base):
 
 
 class Message(Base):
-    """Historial de mensajes (entrantes y salientes) para el panel."""
+    """Historial de mensajes (entrantes y salientes) para el chat de la dueña con una clienta."""
 
     __tablename__ = "messages"
 

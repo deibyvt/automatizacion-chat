@@ -80,12 +80,15 @@ def staff_for_service(db: Session, service_id: int) -> list[Staff]:
     return sorted((s for s in service.staff if s.active), key=lambda s: s.name.lower())
 
 
-def free_starts(db: Session, staff: Staff, duration_min: int, day: date, now: datetime) -> list[datetime]:
+def free_starts(
+    db: Session, staff: Staff, duration_min: int, day: date, now: datetime, lead_minutes: int | None = None
+) -> list[datetime]:
     blocks = work_blocks(staff, day)
     if not blocks:
         return []
     busy = busy_intervals(db, staff.id, *_day_bounds(day))
-    earliest = now + timedelta(minutes=settings.min_lead_minutes)
+    lead = settings.min_lead_minutes if lead_minutes is None else lead_minutes
+    earliest = now + timedelta(minutes=lead)
     duration = timedelta(minutes=duration_min)
     step = timedelta(minutes=settings.slot_minutes)
 
@@ -100,9 +103,17 @@ def free_starts(db: Session, staff: Staff, duration_min: int, day: date, now: da
 
 
 def available_slots(
-    db: Session, service_id: int, day: date, staff_id: int | None = None, now: datetime | None = None
+    db: Session,
+    service_id: int,
+    day: date,
+    staff_id: int | None = None,
+    now: datetime | None = None,
+    lead_minutes: int | None = None,
 ) -> list[Slot]:
-    """Horarios libres de un día. Con staff_id=None junta los de todas las trabajadoras."""
+    """Horarios libres de un día. Con staff_id=None junta los de todas las trabajadoras.
+
+    lead_minutes: anticipación mínima (None = MIN_LEAD_MINUTES; el equipo usa 0).
+    """
     now = now or now_local()
     service = db.get(Service, service_id)
     if not service or not service.active:
@@ -116,20 +127,24 @@ def available_slots(
 
     by_time: dict[datetime, list[int]] = defaultdict(list)
     for staff in candidates:
-        for t in free_starts(db, staff, service.duration_min, day, now):
+        for t in free_starts(db, staff, service.duration_min, day, now, lead_minutes):
             by_time[t].append(staff.id)
     return [Slot(t, tuple(ids)) for t, ids in sorted(by_time.items())]
 
 
 def available_days(
-    db: Session, service_id: int, staff_id: int | None = None, now: datetime | None = None
+    db: Session,
+    service_id: int,
+    staff_id: int | None = None,
+    now: datetime | None = None,
+    lead_minutes: int | None = None,
 ) -> list[tuple[date, int]]:
     """Días con disponibilidad en la ventana de agenda: [(día, cantidad de horarios)]."""
     now = now or now_local()
     days = []
     for i in range(settings.booking_days_ahead + 1):
         day = now.date() + timedelta(days=i)
-        n = len(available_slots(db, service_id, day, staff_id, now))
+        n = len(available_slots(db, service_id, day, staff_id, now, lead_minutes))
         if n:
             days.append((day, n))
     return days
@@ -161,9 +176,9 @@ def conflicts(
     service_id: int | None = None,
     exclude_appointment_id: int | None = None,
 ) -> list[tuple[str, str]]:
-    """Problemas para agendar manualmente (panel). Devuelve [(tipo, mensaje)].
+    """Problemas para agendar manualmente. Devuelve [(tipo, mensaje)].
 
-    tipo "cita" es bloqueante; "horario", "bloqueo" y "servicio" se pueden forzar desde el panel.
+    tipo "cita" es bloqueante; "horario", "bloqueo" y "servicio" se pueden forzar.
     """
     staff = db.get(Staff, staff_id)
     if staff is None:

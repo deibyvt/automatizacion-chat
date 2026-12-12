@@ -7,7 +7,7 @@ import pytest
 
 # Configuración de pruebas antes de importar la app
 os.environ["DATABASE_URL"] = "sqlite://"
-os.environ["ADMIN_PASSWORD"] = "test"
+os.environ["ADMIN_PHONES"] = ""
 os.environ["WHATSAPP_TOKEN"] = ""
 os.environ["WHATSAPP_PHONE_NUMBER_ID"] = ""
 os.environ["WHATSAPP_APP_SECRET"] = ""
@@ -20,6 +20,9 @@ from app.models import Service, Staff, WorkingHours  # noqa: E402
 
 # Lunes 15 de diciembre de 2025, 8:00 am
 NOW = datetime(2025, 12, 15, 8, 0)
+OWNER = "573009990000"
+ANA_PHONE = "573000000001"
+BEA_PHONE = "573000000002"
 
 
 @pytest.fixture(autouse=True)
@@ -37,8 +40,7 @@ def _fresh_db(monkeypatch):
         cancel_min_hours=3,
         session_timeout_minutes=30,
         human_handoff_hours=12,
-        admin_user="admin",
-        admin_password="test",
+        admin_phones_raw="573009990000",
         whatsapp_token="",
         whatsapp_phone_number_id="",
         whatsapp_app_secret="",
@@ -62,8 +64,8 @@ def spa(db):
     """Dos servicios y dos trabajadoras. Ana: lun-vie 9-13 y 14-18. Bea: lun-vie 9-12, no hace acrílicas."""
     mani = Service(name="Manicure", duration_min=60, price=40000)
     acri = Service(name="Acrílicas", duration_min=120, price=90000)
-    ana = Staff(name="Ana")
-    bea = Staff(name="Bea")
+    ana = Staff(name="Ana", phone=ANA_PHONE)
+    bea = Staff(name="Bea", phone=BEA_PHONE)
     ana.services = [mani, acri]
     bea.services = [mani]
     for d in range(5):

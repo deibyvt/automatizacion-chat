@@ -1,4 +1,4 @@
-"""Aplicación web: webhook de WhatsApp + panel de administración.
+"""Aplicación web: solo el webhook de WhatsApp (todo se maneja desde el chat).
 
     uvicorn app.main:app --reload
 """
@@ -10,10 +10,8 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
-from fastapi.responses import PlainTextResponse, RedirectResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import PlainTextResponse
 
-from app.admin.routes import STATIC_DIR, router as admin_router
 from app.bot.engine import process_incoming
 from app.bot.messages import Incoming, Reply
 from app.channels.whatsapp import parse_webhook, verify_signature, whatsapp
@@ -30,19 +28,14 @@ async def lifespan(_app: FastAPI):
     init_db()
     if not whatsapp.configured:
         log.warning("WHATSAPP_TOKEN / WHATSAPP_PHONE_NUMBER_ID vacíos: el bot no enviará mensajes reales.")
+    if not settings.admin_phones:
+        log.warning("ADMIN_PHONES vacío: nadie tiene el menú de administración en WhatsApp.")
     if not settings.whatsapp_app_secret:
         log.warning("WHATSAPP_APP_SECRET vacío: no se valida la firma de los webhooks (solo para pruebas).")
     yield
 
 
 app = FastAPI(title=f"Bot {settings.business_name}", lifespan=lifespan)
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
-app.include_router(admin_router)
-
-
-@app.get("/", include_in_schema=False)
-def home():
-    return RedirectResponse("/admin")
 
 
 @app.get("/health")
@@ -97,7 +90,9 @@ def handle_incoming(inc: Incoming) -> None:
     if inc.message_id:
         whatsapp.mark_read(inc.message_id)
     for reply in replies:
+        to = reply.to or inc.phone  # las respuestas con `to` son avisos a otra persona
         try:
-            whatsapp.send(inc.phone, reply)
+            whatsapp.send(to, reply)
         except Exception:
-            log.exception("No se pudo enviar la respuesta a %s", inc.phone)
+            # Ej.: a una trabajadora que no ha escrito en 24 h solo se le puede escribir con plantilla
+            log.exception("No se pudo enviar el mensaje a %s", to)

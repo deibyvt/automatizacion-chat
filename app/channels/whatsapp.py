@@ -144,5 +144,5 @@ class WhatsAppClient:
             pass  # no es crítico
 
 
-# Cliente compartido por el webhook y el panel
+# Cliente compartido por el webhook
 whatsapp = WhatsAppClient()

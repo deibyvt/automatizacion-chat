@@ -22,6 +22,7 @@ class Reply:
     options: list[Option] = field(default_factory=list)
     button: str = "Ver opciones"  # texto del botón que abre la lista en WhatsApp
     footer: str | None = None
+    to: str | None = None  # None = responder a quien escribió; si no, se envía a ese número (avisos)
 
     def as_log(self) -> str:
         if not self.options:

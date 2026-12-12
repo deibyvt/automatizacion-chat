@@ -33,7 +33,7 @@ from app.booking import (
 from app.bot.messages import Incoming, Option, Reply
 from app.config import now_local, settings
 from app.formatting import dia_corto, dia_largo, dia_relativo, hora, precio
-from app.models import CONFIRMADA, Appointment, Client, Conversation, Message, Service, Staff
+from app.models import CONFIRMADA, DUENA, Appointment, Client, Conversation, Message, Service, Staff
 
 FOOTER = "Escribe menu para volver al inicio"
 MORE = "__mas"
@@ -129,6 +129,8 @@ class Screen:
 
 
 class Bot:
+    lead_minutes: int | None = None  # anticipación mínima; None = MIN_LEAD_MINUTES
+
     def __init__(self, db: Session, now: datetime | None = None):
         self.db = db
         self.now = now or now_local()
@@ -148,7 +150,7 @@ class Bot:
 
         if conv.state == "humano":
             if conv.human_until and self.now < conv.human_until and t not in MENU_WORDS:
-                return []  # está atendiendo una persona
+                return self._forward_to_team(client, inc)  # está atendiendo una persona
             conv.human_until = None
             conv.state = "inicio"
 
@@ -324,12 +326,16 @@ class Bot:
         if action == "humano":
             conv.state = "humano"
             conv.human_until = self.now + timedelta(hours=settings.human_handoff_hours)
+            notice = (
+                f"🙋 *{client.name or client.phone}* ({client.phone}) quiere hablar con alguien.\n"
+                "Escribe *menu* → Clientas esperando para responderle."
+            )
             return [
                 Reply(
                     "Listo 🙋‍♀️ Le avisé al equipo; en breve alguien te responde por aquí.\n"
                     "Si quieres volver a la asistente virtual, escribe *menu*."
                 )
-            ]
+            ] + [Reply(notice, to=phone) for phone in owner_phones(self.db)]
         return [self._menu(conv, client)]
 
     def _services_text(self) -> str:
@@ -376,7 +382,7 @@ class Bot:
 
     def _screen_elegir_dia(self, conv: Conversation, client: Client) -> Screen:
         staff_id = conv.data.get("staff_id") or None
-        days = availability.available_days(self.db, conv.data["service_id"], staff_id, self.now)
+        days = availability.available_days(self.db, conv.data["service_id"], staff_id, self.now, self.lead_minutes)
         if not days:
             who = f"con {self.db.get(Staff, staff_id).name} " if staff_id else ""
             options = [OPT_HUMANO, OPT_MENU]
@@ -395,7 +401,7 @@ class Bot:
     def _screen_elegir_hora(self, conv: Conversation, client: Client) -> Screen:
         day = date.fromisoformat(conv.data["day"])
         slots = availability.available_slots(
-            self.db, conv.data["service_id"], day, conv.data.get("staff_id") or None, self.now
+            self.db, conv.data["service_id"], day, conv.data.get("staff_id") or None, self.now, self.lead_minutes
         )
         options = [Option(f"hora_{s.start:%H%M}", hora(s.start)) for s in slots]
         return Screen(
@@ -454,7 +460,7 @@ class Bot:
     def _go_to_hours(self, conv: Conversation, client: Client, prefix: str | None = None) -> Reply:
         day = date.fromisoformat(conv.data["day"])
         if availability.available_slots(
-            self.db, conv.data["service_id"], day, conv.data.get("staff_id") or None, self.now
+            self.db, conv.data["service_id"], day, conv.data.get("staff_id") or None, self.now, self.lead_minutes
         ):
             return self._go(conv, client, "elegir_hora", prefix=prefix)
         return self._go(conv, client, "elegir_dia", prefix="😕 Ese día ya no tiene horarios libres. Elige otro:")
@@ -487,7 +493,11 @@ class Bot:
 
         conv.state = "inicio"
         conv.data = {}
-        return [
+        return staff_notice(
+            appt.staff,
+            f"🔔 *Nueva cita* por WhatsApp\n{appt_summary(appt)}",
+            skip=client.phone,
+        ) + [
             Reply(
                 f"✅ *¡Listo, {first_name(client.name)}! Tu cita quedó agendada.*\n\n"
                 f"💅 {appt.service.name}\n"
@@ -546,19 +556,64 @@ class Bot:
             return [self._menu(conv, client, intro=f"{exc}\n¿Te ayudo con algo más?")]
         conv.data = {}
         text = f"Tu cita del {dia_largo(appt.start)} a las {hora(appt.start)} fue cancelada ✅"
-        return [self._prompt(conv, "menu", text, [Option("agendar", "📅 Agendar otra"), OPT_MENU])]
+        return [self._prompt(conv, "menu", text, [Option("agendar", "📅 Agendar otra"), OPT_MENU])] + staff_notice(
+            appt.staff, f"❌ *Cita cancelada* por la clienta\n{appt_summary(appt)}"
+        )
+
+    def _forward_to_team(self, client: Client, inc: Incoming) -> list[Reply]:
+        """Mientras atiende una persona, lo que escribe la clienta le llega a quien tiene abierto su chat."""
+        if not inc.text:
+            return []
+        return [
+            Reply(f"💬 *{client.name or client.phone}:* {inc.text}", to=conv.phone)
+            for conv in self.db.scalars(select(Conversation).where(Conversation.state == "eq_chat"))
+            if conv.data.get("chat_phone") == client.phone
+        ]
+
+
+# ---------------------------------------------------------------- avisos al equipo
+
+
+def appt_summary(appt: Appointment) -> str:
+    return (
+        f"👤 {appt.client.name or 'Sin nombre'} ({appt.client.phone})\n"
+        f"💅 {appt.service.name} con {appt.staff.name}\n"
+        f"📅 {dia_largo(appt.start).capitalize()}, {hora(appt.start)}"
+    )
+
+
+def staff_notice(staff: Staff | None, text: str, skip: str | None = None) -> list[Reply]:
+    """Aviso por WhatsApp a una trabajadora (si tiene celular y no es quien escribió)."""
+    if staff is None or not staff.phone or staff.phone == skip:
+        return []
+    return [Reply(text, to=staff.phone)]
+
+
+def owner_phones(db: Session) -> list[str]:
+    phones = set(settings.admin_phones)
+    phones |= {
+        s.phone for s in db.scalars(select(Staff).where(Staff.role == DUENA, Staff.active)) if s.phone
+    }
+    return sorted(phones)
 
 
 # ---------------------------------------------------------------- servicio usado por los canales
 
 
 def process_incoming(db: Session, inc: Incoming, now: datetime | None = None) -> list[Reply]:
-    """Registra el mensaje, lo pasa por el bot, registra las respuestas y guarda todo."""
+    """Registra el mensaje, lo pasa por el bot que corresponda (clienta o equipo) y guarda todo.
+
+    Las respuestas con `to` vacío van a quien escribió; las demás son avisos a otros números.
+    """
+    from app.bot.team import TeamBot, team_member  # import aquí para evitar el ciclo
+
     now = now or now_local()
     phone = normalize_phone(inc.phone)
     db.add(Message(phone=phone, direction="in", text=inc.text or f"[{inc.kind}]", created_at=now))
-    replies = Bot(db, now).handle(inc)
+    member = team_member(db, phone)
+    bot = TeamBot(db, now, member) if member else Bot(db, now)
+    replies = bot.handle(inc)
     for reply in replies:
-        db.add(Message(phone=phone, direction="out", text=reply.as_log(), created_at=now))
+        db.add(Message(phone=reply.to or phone, direction="out", text=reply.as_log(), created_at=now))
     db.commit()
     return replies

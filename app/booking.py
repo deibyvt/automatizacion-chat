@@ -1,4 +1,4 @@
-"""Operaciones sobre citas y clientes (las usa el bot y el panel)."""
+"""Operaciones sobre citas y clientes (las usan el bot de clientas y el del equipo)."""
 
 from __future__ import annotations
 
@@ -18,11 +18,19 @@ _booking_lock = threading.Lock()
 
 
 class BookingError(Exception):
-    """Error de negocio con un mensaje apto para mostrar a la clienta o en el panel."""
+    """Error de negocio con un mensaje apto para mostrar en el chat."""
 
 
 def normalize_phone(phone: str) -> str:
     return "".join(ch for ch in phone if ch.isdigit())
+
+
+def parse_co_phone(text: str) -> str | None:
+    """Celular escrito por una persona -> formato WhatsApp. '300 123 4567' -> '573001234567'."""
+    digits = normalize_phone(text or "")
+    if len(digits) == 10 and digits.startswith("3"):
+        digits = "57" + digits
+    return digits if 11 <= len(digits) <= 15 else None
 
 
 def get_or_create_client(db: Session, phone: str, name: str | None = None) -> Client:
@@ -45,11 +53,13 @@ def book_slot(
     staff_id: int | None = None,
     now: datetime | None = None,
     source: str = "whatsapp",
+    lead_minutes: int | None = None,
 ) -> Appointment:
     """Agenda en un horario ofrecido por el bot. staff_id=None = sin preferencia."""
     with _booking_lock:
+        slots = available_slots(db, service_id, start.date(), staff_id, now, lead_minutes)
         slot = next(
-            (s for s in available_slots(db, service_id, start.date(), staff_id, now) if s.start == start),
+            (s for s in slots if s.start == start),
             None,
         )
         if slot is None:
@@ -78,7 +88,7 @@ def book_manual(
     force: bool = False,
     notes: str | None = None,
 ) -> Appointment:
-    """Agenda desde el panel. `force` permite saltarse horario/bloqueos, nunca un cruce de citas."""
+    """Agenda a mano saltándose la lógica de horarios ofrecidos (hoy solo en pruebas). `force` permite saltarse horario/bloqueos, nunca un cruce de citas."""
     with _booking_lock:
         service = db.get(Service, service_id)
         if service is None:

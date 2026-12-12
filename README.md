@@ -1,6 +1,6 @@
 # 💅 Bot de citas por WhatsApp (spa de uñas)
 
-Asistente de WhatsApp para agendar citas, con **disponibilidad según el horario de cada trabajadora** y un **panel web** que centraliza clientes, agenda y conversaciones.
+Asistente de WhatsApp para agendar citas, con **disponibilidad según el horario de cada trabajadora**. **Todo pasa dentro de WhatsApp**: las clientas agendan por ahí y el equipo (dueña y trabajadoras) maneja la agenda desde su propio chat con el bot. No hay página web ni otra app.
 
 Hecho en **Python** (FastAPI + SQLite), sin n8n ni otras plataformas de pago: se conecta directo a la **WhatsApp Cloud API de Meta**. El bot funciona con menús y botones (sin IA), así que tampoco hay costo por uso de modelos.
 
@@ -14,13 +14,18 @@ Hecho en **Python** (FastAPI + SQLite), sin n8n ni otras plataformas de pago: se
 - 🙋 Hablar con una persona: el bot se pausa en esa conversación.
 - Se puede tocar los botones/listas o escribir ("1", "acrílicas", "mañana", "3pm", "sí").
 
-**Para el spa (panel en `/admin`)**
-- **Agenda del día** por trabajadora: marcar atendida, no vino o cancelada; ingresos estimados.
-- **Nueva cita** manual con sugerencia de horarios libres (y opción de forzar fuera de horario).
-- **Clientes**: historial de citas, notas internas y mensajes.
-- **Conversaciones**: quién está esperando a una persona, responder desde el panel y devolver al bot.
-- **Trabajadoras**: horario semanal (dos bloques por día, ej. mañana y tarde), servicios que hace y bloqueos (vacaciones, permisos).
-- **Servicios**: duración, precio y quién los hace.
+**Para el equipo (también por WhatsApp)**
+
+El bot reconoce el número que escribe. Si es de una trabajadora registrada o de la dueña (`ADMIN_PHONES`), muestra el menú del equipo en vez del de clientas.
+
+| Trabajadora (ve solo lo suyo) | Dueña (ve todo el equipo) |
+|---|---|
+| 📋 Agenda de hoy, mañana u otro día | Lo mismo, con todas las trabajadoras y el total del día |
+| ➕ Agendar a una clienta (llamadas, quien llega al local) | ➕ Agendar con cualquier trabajadora |
+| ⛔ Bloquear horario (horas o día completo) y 🔓 quitar bloqueos | Bloquear a cualquiera (le llega un aviso) |
+| ✅ Marcar atendida / no vino / cancelada | 🙋 Clientas esperando: chatear con ellas a través del bot |
+| 🔔 Aviso cuando le agendan o le cancelan una cita | 💅 Servicios y precios: crear, cambiar precio o duración, activar/desactivar |
+| | 👥 Equipo y horarios: agregar trabajadoras, horario escrito a mano (`lun-vie 9-13 y 14-19, sab 9-15`), servicios que hace, celular |
 
 **Reglas de disponibilidad**: una hora se ofrece si la trabajadora hace ese servicio, trabaja ese día, el servicio cabe completo en su bloque, no se cruza con otra cita ni con un bloqueo, y respeta la anticipación mínima. Con "sin preferencia" se asigna a la que tenga menos citas ese día.
 
@@ -44,7 +49,7 @@ python3 -m venv .venv && source .venv/bin/activate && pip install -r requirement
 cp .env.example .env
 ```
 
-Edita `.env` (como mínimo `BUSINESS_NAME`, `BUSINESS_INFO` y `ADMIN_PASSWORD`). Luego carga datos de ejemplo (3 trabajadoras y 6 servicios, editables desde el panel):
+Edita `.env` (como mínimo `BUSINESS_NAME`, `BUSINESS_INFO` y `ADMIN_PHONES` con el celular de la dueña). Luego carga datos de ejemplo (3 trabajadoras y 6 servicios, editables desde el menú de administración):
 
 ```bash
 python -m app.seed
@@ -56,15 +61,23 @@ python -m app.seed
 python -m app.channels.console
 ```
 
-Chateas en la terminal como si fueras una clienta. Las citas quedan en la misma base que usa el panel.
+Chateas en la terminal como si fueras una clienta. Para ver el menú del equipo usa el celular de una trabajadora de ejemplo o el de `ADMIN_PHONES`:
 
-### Abrir el panel
+```bash
+python -m app.channels.console --telefono 573000000001
+```
+
+```bash
+python -m app.channels.console --telefono 573000000009
+```
+
+Los mensajes que el bot le mandaría a otra persona (avisos a trabajadoras, chat con la dueña) se muestran como `📨 [mensaje enviado a …]`.
+
+### Levantar el servidor (webhook)
 
 ```bash
 uvicorn app.main:app --reload
 ```
-
-Entra a <http://localhost:8000/admin> con `ADMIN_USER` / `ADMIN_PASSWORD` del `.env`.
 
 ### Pruebas automáticas
 
@@ -90,7 +103,9 @@ cloudflared tunnel --url http://localhost:8000
 
 ### ¿Cuánto cuesta WhatsApp?
 
-Meta cobra por **mensajes de plantilla** (los que la empresa envía por iniciativa propia, como recordatorios o promociones). Las **respuestas dentro de las 24 h** siguientes al mensaje de la clienta no se cobran, y ese es todo el flujo de este bot. Revisa la tabla vigente de precios de Meta para Colombia antes de agregar recordatorios.
+Meta cobra por **mensajes de plantilla** (los que la empresa envía por iniciativa propia, como recordatorios o promociones). Las **respuestas dentro de las 24 h** siguientes al último mensaje de esa persona no se cobran. Revisa la tabla vigente de precios de Meta para Colombia antes de agregar recordatorios.
+
+Esto aplica también al equipo: los **avisos** a una trabajadora (cita nueva, cancelación, bloqueo) y a la dueña (clienta esperando) solo llegan si esa persona le escribió al bot en las últimas 24 h. Si no, el envío falla y queda en el log. Truco gratis: que cada una le escriba *hola* al bot al empezar el día. Más adelante se pueden pasar a plantillas para que lleguen siempre.
 
 ## Dónde dejarlo corriendo
 
@@ -110,6 +125,8 @@ docker build -t bot-spa . && docker run -d --env-file .env -p 8000:8000 -v bot-s
 ```
 
 > **Respaldo**: con SQLite toda la información está en `data/spa.db`. Copia ese archivo con frecuencia.
+>
+> **Cambios de estructura**: aún no hay migraciones. Si actualizas el código y cambió el modelo de datos, en desarrollo borra `data/spa.db` y vuelve a cargar los datos de ejemplo.
 
 ## Configuración (`.env`)
 
@@ -121,32 +138,34 @@ docker build -t bot-spa . && docker run -d --env-file .env -p 8000:8000 -v bot-s
 | `CANCEL_MIN_HOURS` | 3 | La clienta puede cancelar por WhatsApp hasta X horas antes. |
 | `SESSION_TIMEOUT_MINUTES` | 30 | Tras este tiempo sin responder, la conversación vuelve al menú. |
 | `HUMAN_HANDOFF_HOURS` | 12 | Cuánto se pausa el bot cuando piden hablar con una persona. |
+| `ADMIN_PHONES` | — | Celular(es) de la dueña, separados por coma (ej. `573001234567`). Ven el menú de administración. |
 | `TIMEZONE` | America/Bogota | Zona horaria del negocio. |
 
 ## Estructura
 
 ```
 app/
-  main.py              # FastAPI: webhook de WhatsApp + panel
+  main.py              # FastAPI: webhook de WhatsApp
   config.py            # lee el .env
   models.py            # clientes, trabajadoras, horarios, bloqueos, servicios, citas, conversaciones
   availability.py      # cálculo de horarios libres
   booking.py           # agendar / cancelar (con bloqueo para evitar dobles reservas)
-  bot/engine.py        # conversación (máquina de estados)
+  bot/engine.py        # conversación con las clientas (máquina de estados)
+  bot/team.py          # menú del equipo: trabajadoras y dueña
   bot/messages.py      # mensajes independientes del canal
   channels/whatsapp.py # Cloud API: webhook, firma, botones y listas
   channels/console.py  # simulador en la terminal
-  admin/               # panel (rutas, plantillas y estilos)
   seed.py              # datos de ejemplo
 tests/                 # pruebas (pytest)
 ```
 
 El bot no depende de WhatsApp: produce mensajes con texto y opciones, y cada canal los dibuja. Agregar Telegram, Instagram o un chat web es escribir otro archivo en `channels/`.
 
-## Próximos pasos sugeridos
+## Próximos pasos
 
-- **Recordatorio** automático el día anterior (requiere una plantilla aprobada por Meta).
-- Avisar a la trabajadora cuando le agendan o cancelan una cita.
+1. **Calendario nativo de WhatsApp** (WhatsApp Flows) para que las clientas elijan la fecha en un calendario dentro del chat.
+2. **Imagen de la agenda semanal** para el equipo.
+3. **Recordatorios y avisos con plantillas** aprobadas por Meta (llegan aunque no hayan escrito en 24 h).
 - **Reprogramar** una cita sin cancelarla.
 - Entender mensajes libres con IA (opcional; tiene costo por uso).
 - Varias sedes / otros tipos de negocio (barbería, consultorio) con la misma base.

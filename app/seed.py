@@ -2,7 +2,8 @@
 
     python -m app.seed
 
-Después se edita todo desde el panel (/admin).
+Después se edita todo desde WhatsApp (menú de administración, número en ADMIN_PHONES).
+Los celulares de las trabajadoras son de mentira: cámbialos por los reales en 👥 Equipo y horarios.
 """
 
 from __future__ import annotations
@@ -25,13 +26,13 @@ SERVICIOS = [
     ("Retiro de semipermanente", 30, 15000, None),
 ]
 
-# nombre, servicios que NO hace, horario
+# nombre, celular, servicios que NO hace, horario
 LUN_VIE = [(d, time(9), time(13)) for d in range(5)] + [(d, time(14), time(19)) for d in range(5)]
 SABADO = [(5, time(9), time(15))]
 TRABAJADORAS = [
-    ("Ana", set(), LUN_VIE + SABADO),
-    ("Carolina", set(), LUN_VIE),
-    ("Laura", {"Uñas acrílicas"}, [(d, time(10), time(18)) for d in range(1, 6)]),
+    ("Ana", "573000000001", set(), LUN_VIE + SABADO),
+    ("Carolina", "573000000002", set(), LUN_VIE),
+    ("Laura", "573000000003", {"Uñas acrílicas"}, [(d, time(10), time(18)) for d in range(1, 6)]),
 ]
 
 
@@ -40,8 +41,8 @@ def seed(db: Session) -> bool:
         return False
     services = [Service(name=n, duration_min=m, price=p, description=d) for n, m, p, d in SERVICIOS]
     db.add_all(services)
-    for name, skip, hours in TRABAJADORAS:
-        staff = Staff(name=name, active=True)
+    for name, phone, skip, hours in TRABAJADORAS:
+        staff = Staff(name=name, phone=phone, active=True)
         staff.services = [s for s in services if s.name not in skip]
         staff.hours = [WorkingHours(weekday=d, start=a, end=b) for d, a, b in hours]
         db.add(staff)
