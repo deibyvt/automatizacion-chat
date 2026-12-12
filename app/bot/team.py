@@ -190,6 +190,7 @@ def _parse_int(text: str) -> int | None:
 
 class TeamBot(Bot):
     lead_minutes = 0  # el equipo puede agendar a quien llega en el momento
+    use_flows = False  # el equipo agenda con listas (más rápido para ellas)
 
     def __init__(self, db: Session, now: datetime | None, member: Staff):
         super().__init__(db, now)

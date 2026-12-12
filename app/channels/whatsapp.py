@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import logging
 
 import httpx
@@ -25,6 +26,9 @@ LIST_BUTTON = 20
 INTERACTIVE_BODY = 1024
 TEXT_BODY = 4096
 FOOTER = 60
+FLOW_CTA = 20
+
+FLOW_DONE = "__flow_done"  # option_id con el que llega un calendario terminado
 
 
 def _cut(text: str | None, limit: int) -> str:
@@ -58,9 +62,16 @@ def parse_webhook(payload: dict) -> list[Incoming]:
                     inc.text = msg.get("text", {}).get("body", "")
                 elif kind == "interactive":
                     data = msg.get("interactive", {})
-                    reply = data.get("button_reply") or data.get("list_reply") or {}
-                    inc.option_id = reply.get("id")
-                    inc.text = reply.get("title", "")
+                    if data.get("type") == "nfm_reply":  # terminó un calendario (WhatsApp Flow)
+                        try:
+                            inc.flow_data = json.loads(data.get("nfm_reply", {}).get("response_json") or "{}")
+                        except json.JSONDecodeError:
+                            inc.flow_data = {}
+                        inc.kind, inc.option_id, inc.text = "flow", FLOW_DONE, "[calendario completado]"
+                    else:
+                        reply = data.get("button_reply") or data.get("list_reply") or {}
+                        inc.option_id = reply.get("id")
+                        inc.text = reply.get("title", "")
                 elif kind == "button":  # respuesta rápida de una plantilla
                     inc.option_id = msg.get("button", {}).get("payload")
                     inc.text = msg.get("button", {}).get("text", "")
@@ -76,6 +87,8 @@ def parse_webhook(payload: dict) -> list[Incoming]:
 def render(reply: Reply) -> dict:
     """Convierte un Reply en el cuerpo de mensaje de la API (texto, botones o lista)."""
     options = reply.options
+    if reply.flow:
+        return {"type": "interactive", "interactive": render_flow(reply)}
     if not options:
         return {"type": "text", "text": {"body": _cut(reply.text, TEXT_BODY), "preview_url": False}}
 
@@ -101,6 +114,28 @@ def render(reply: Reply) -> dict:
             "sections": [{"title": "Opciones", "rows": rows}],
         }
     return {"type": "interactive", "interactive": interactive}
+
+
+def render_flow(reply: Reply) -> dict:
+    flow = reply.flow or {}
+    parameters = {
+        "flow_message_version": "3",
+        "flow_token": flow["token"],
+        "flow_id": settings.whatsapp_flow_id,
+        "flow_cta": _cut(flow.get("cta", "Abrir"), FLOW_CTA),
+        "flow_action": "navigate",
+        "flow_action_payload": {"screen": flow["screen"], "data": flow["data"]},
+    }
+    if settings.whatsapp_flow_mode == "draft":
+        parameters["mode"] = "draft"  # para probar un Flow sin publicar
+    interactive = {
+        "type": "flow",
+        "body": {"text": _cut(reply.text, INTERACTIVE_BODY)},
+        "action": {"name": "flow", "parameters": parameters},
+    }
+    if reply.footer:
+        interactive["footer"] = {"text": _cut(reply.footer, FOOTER)}
+    return interactive
 
 
 class WhatsAppClient:

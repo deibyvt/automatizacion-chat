@@ -38,7 +38,8 @@ def main() -> None:
             if not text:
                 continue
             with session_scope() as db:
-                replies = process_incoming(db, Incoming(phone=args.telefono, text=text, name=args.nombre))
+                inc = Incoming(phone=args.telefono, text=text, name=args.nombre, channel="console")
+                replies = process_incoming(db, inc)
             if not replies:
                 print("Bot: (en pausa: atiende una persona del equipo)\n")
                 continue

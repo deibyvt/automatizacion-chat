@@ -20,7 +20,7 @@ from datetime import date, datetime, time, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import availability
+from app import availability, flows
 from app.booking import (
     BookingError,
     book_slot,
@@ -31,6 +31,7 @@ from app.booking import (
     upcoming_for_client,
 )
 from app.bot.messages import Incoming, Option, Reply
+from app.channels.whatsapp import FLOW_DONE
 from app.config import now_local, settings
 from app.formatting import dia_corto, dia_largo, dia_relativo, hora, precio
 from app.models import CONFIRMADA, DUENA, Appointment, Client, Conversation, Message, Service, Staff
@@ -130,14 +131,17 @@ class Screen:
 
 class Bot:
     lead_minutes: int | None = None  # anticipación mínima; None = MIN_LEAD_MINUTES
+    use_flows = True  # ofrecer el calendario nativo de WhatsApp si está configurado
 
     def __init__(self, db: Session, now: datetime | None = None):
         self.db = db
         self.now = now or now_local()
+        self.channel = "whatsapp"
 
     # ---------- entrada principal
 
     def handle(self, inc: Incoming) -> list[Reply]:
+        self.channel = inc.channel
         phone = normalize_phone(inc.phone)
         conv = self._conversation(phone)
         client = get_or_create_client(self.db, phone)
@@ -162,12 +166,18 @@ class Bot:
                 return self._receive_name(conv, client, inc)
             return [self._ask_name(conv, inc)]
 
+        if inc.option_id == FLOW_DONE:  # terminó el calendario de WhatsApp
+            return self._flow_done(conv, client, inc.flow_data or {})
+
         if inc.option_id in GLOBAL_ACTIONS:  # botón del menú, aunque sea de un mensaje viejo
             return self._action(conv, client, inc.option_id)
 
         expired = self.now - conv.updated_at > timedelta(minutes=settings.session_timeout_minutes)
         if conv.state in ("inicio", "pedir_nombre") or expired or t in MENU_WORDS or is_greeting(t):
             return [self._menu(conv, client, greet=True)]
+
+        if conv.state == flows.CALENDAR_STATE:  # escribió en vez de abrir el calendario
+            return [self._go(conv, client, "elegir_dia", prefix="Te muestro los días en una lista 👇")]
 
         choice = self._choose(conv, inc)
         if choice in GLOBAL_ACTIONS:
@@ -440,14 +450,44 @@ class Bot:
         conv.data["service_id"] = service_id
         if len(staff) == 1:
             conv.data["staff_id"] = staff[0].id
-            return [self._go(conv, client, "elegir_dia")]
+            return [self._to_days(conv, client)]
         return [self._go(conv, client, "elegir_trabajadora")]
 
     def _on_elegir_trabajadora(self, conv: Conversation, client: Client, choice: str) -> list[Reply]:
         if not choice.startswith("stf_"):
             return [self._repeat(conv, client)]
         conv.data["staff_id"] = int(choice[4:])  # 0 = sin preferencia
-        return [self._go(conv, client, "elegir_dia")]
+        return [self._to_days(conv, client)]
+
+    def _to_days(self, conv: Conversation, client: Client) -> Reply:
+        """Calendario nativo de WhatsApp si está configurado; si no, la lista de días."""
+        if not (self.use_flows and settings.whatsapp_flow_id and self.channel == "whatsapp"):
+            return self._go(conv, client, "elegir_dia")
+        data = flows.calendar_data(self.db, conv, self.now)
+        if not data.pop("has_free_days"):
+            return self._go(conv, client, "elegir_dia")  # muestra el mensaje de "sin cupo"
+        service = self.db.get(Service, conv.data["service_id"])
+        token = flows.new_flow_token(conv.phone)
+        conv.data.pop("prompt", None)
+        conv.data["flow_token"] = token
+        conv.state = flows.CALENDAR_STATE
+        return Reply(
+            text=(
+                f"📅 Toca *Abrir calendario* para elegir el día y la hora de tu *{service.name}*.\n\n"
+                "Si no te abre, escribe *lista*."
+            ),
+            footer=FOOTER,
+            flow={"token": token, "cta": "Abrir calendario", "screen": flows.FIRST_SCREEN, "data": data},
+        )
+
+    def _flow_done(self, conv: Conversation, client: Client, data: dict) -> list[Reply]:
+        cita = str(data.get("cita", ""))
+        appt = self.db.get(Appointment, int(cita)) if cita.isdigit() else None
+        if appt is None or appt.client_id != client.id:
+            return [self._menu(conv, client, intro="No pude confirmar la cita del calendario 😕 ¿Lo intentamos de nuevo?")]
+        conv.state = "inicio"
+        conv.data = {}
+        return self._booked(client, appt)
 
     def _on_elegir_dia(self, conv: Conversation, client: Client, choice: str) -> list[Reply]:
         if choice == "cambiar_trabajadora":
@@ -493,6 +533,9 @@ class Bot:
 
         conv.state = "inicio"
         conv.data = {}
+        return self._booked(client, appt)
+
+    def _booked(self, client: Client, appt: Appointment) -> list[Reply]:
         return staff_notice(
             appt.staff,
             f"🔔 *Nueva cita* por WhatsApp\n{appt_summary(appt)}",

@@ -46,6 +46,14 @@ class Settings:
     whatsapp_verify_token: str = os.getenv("WHATSAPP_VERIFY_TOKEN", "")
     whatsapp_app_secret: str = os.getenv("WHATSAPP_APP_SECRET", "")
     whatsapp_api_version: str = os.getenv("WHATSAPP_API_VERSION", "v23.0")
+    whatsapp_waba_id: str = os.getenv("WHATSAPP_WABA_ID", "")  # solo para crear el Flow con el script
+
+    # Calendario nativo (WhatsApp Flows). Sin FLOW_ID el bot usa listas para elegir el día.
+    whatsapp_flow_id: str = os.getenv("WHATSAPP_FLOW_ID", "")
+    whatsapp_flow_mode: str = os.getenv("WHATSAPP_FLOW_MODE", "published")  # published | draft (pruebas)
+    flow_private_key: str = os.getenv("FLOW_PRIVATE_KEY", "data/flow_private.pem")  # ruta o texto PEM
+    flow_private_key_password: str = os.getenv("FLOW_PRIVATE_KEY_PASSWORD", "")
+    flow_json_version: str = os.getenv("FLOW_JSON_VERSION", "6.1")
 
     # Celulares de la dueña/administración (separados por coma, formato 573001234567).
     # Estos números ven el menú de administración en WhatsApp.

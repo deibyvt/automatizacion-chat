@@ -10,13 +10,14 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, Response
 
 from app.bot.engine import process_incoming
 from app.bot.messages import Incoming, Reply
 from app.channels.whatsapp import parse_webhook, verify_signature, whatsapp
-from app.config import settings
+from app.config import now_local, settings
 from app.db import init_db, session_scope
+from app.flows import FlowDecryptError, decrypt_request, encrypt_response, handle_flow_request, load_private_key
 from app.models import ProcessedMessage
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -72,6 +73,24 @@ async def receive_webhook(request: Request, background: BackgroundTasks):
     for inc in parse_webhook(payload):
         background.add_task(handle_incoming, inc)
     return {"ok": True}
+
+
+@app.post("/flows")
+async def flows_endpoint(request: Request):
+    """Endpoint del calendario (WhatsApp Flows). Todo llega y sale cifrado."""
+    body = await request.body()
+    if settings.whatsapp_app_secret and not verify_signature(
+        body, request.headers.get("X-Hub-Signature-256"), settings.whatsapp_app_secret
+    ):
+        return Response(status_code=432)  # código que WhatsApp espera para firma inválida
+    try:
+        req, aes_key, iv = decrypt_request(json.loads(body or b"{}"), load_private_key())
+    except (FlowDecryptError, json.JSONDecodeError, FileNotFoundError, ValueError):
+        log.exception("No se pudo descifrar la petición del calendario")
+        return Response(status_code=421)  # WhatsApp vuelve a pedir la llave pública y reintenta
+    with session_scope() as db:
+        answer = handle_flow_request(db, req, now_local())
+    return PlainTextResponse(encrypt_response(answer, aes_key, iv))
 
 
 def handle_incoming(inc: Incoming) -> None:

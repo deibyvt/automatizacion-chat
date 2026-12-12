@@ -6,3 +6,4 @@ python-dotenv>=1.0
 tzdata>=2024.1
 # Para usar PostgreSQL (Supabase, Neon, etc.) en vez de SQLite, descomenta:
 # psycopg[binary]>=3.2
+cryptography>=43

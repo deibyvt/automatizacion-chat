@@ -8,7 +8,7 @@ Hecho en **Python** (FastAPI + SQLite), sin n8n ni otras plataformas de pago: se
 
 **Para las clientas (WhatsApp)**
 - Se registra el nombre la primera vez que escriben.
-- 📅 Agendar: servicio → profesional (o "sin preferencia") → día → hora → confirmación.
+- 📅 Agendar: servicio → profesional (o "sin preferencia") → **calendario de WhatsApp** (días sin cupo en gris → horarios libres → confirmar). Si el calendario no está configurado o la clienta escribe *lista*, se eligen día y hora con listas.
 - 🗓️ Ver sus próximas citas y ❌ cancelarlas (hasta X horas antes).
 - 💅 Servicios y precios, 📍 ubicación y horario.
 - 🙋 Hablar con una persona: el bot se pausa en esa conversación.
@@ -101,6 +101,37 @@ Para probar desde tu computador necesitas una URL pública que apunte a `localho
 cloudflared tunnel --url http://localhost:8000
 ```
 
+## Calendario nativo de WhatsApp (Flows)
+
+Es opcional: sin `WHATSAPP_FLOW_ID` el bot usa listas para elegir el día. Con él, la clienta toca **Abrir calendario** y elige día y hora dentro de WhatsApp, sin salir del chat.
+
+WhatsApp llama a `POST /flows` cada vez que la clienta toca un día, y Meta exige que eso vaya **cifrado**. Por eso hay que crear un par de llaves y registrar la pública. Se hace una sola vez:
+
+```bash
+python -m app.flows_setup llaves
+```
+
+```bash
+python -m app.flows_setup registrar-llave
+```
+
+```bash
+python -m app.flows_setup crear --url https://TU-DOMINIO/flows
+```
+
+El último comando imprime `WHATSAPP_FLOW_ID` para el `.env` (con `WHATSAPP_FLOW_MODE=draft` mientras pruebas). Necesita `WHATSAPP_WABA_ID` (WhatsApp Manager → Configuración de la cuenta). Cuando funcione:
+
+```bash
+python -m app.flows_setup publicar
+```
+
+Y cambia a `WHATSAPP_FLOW_MODE=published`.
+
+- La llave privada queda en `data/flow_private.pem`: **no la compartas ni la subas a GitHub** (está en `.gitignore`).
+- Si prefieres el editor visual de WhatsApp Manager, `python -m app.flows_setup json` guarda las pantallas en `data/calendario_flow.json` para pegarlas allá.
+- `FLOW_JSON_VERSION` (por defecto `6.1`, la primera con calendario) se puede subir si Meta deja de aceptar esa versión.
+- El simulador de la terminal no puede abrir calendarios: siempre usa listas.
+
 ### ¿Cuánto cuesta WhatsApp?
 
 Meta cobra por **mensajes de plantilla** (los que la empresa envía por iniciativa propia, como recordatorios o promociones). Las **respuestas dentro de las 24 h** siguientes al último mensaje de esa persona no se cobran. Revisa la tabla vigente de precios de Meta para Colombia antes de agregar recordatorios.
@@ -152,6 +183,8 @@ app/
   booking.py           # agendar / cancelar (con bloqueo para evitar dobles reservas)
   bot/engine.py        # conversación con las clientas (máquina de estados)
   bot/team.py          # menú del equipo: trabajadoras y dueña
+  flows.py             # calendario de WhatsApp: pantallas, respuestas y cifrado
+  flows_setup.py       # script para registrar la llave y crear el calendario en Meta
   bot/messages.py      # mensajes independientes del canal
   channels/whatsapp.py # Cloud API: webhook, firma, botones y listas
   channels/console.py  # simulador en la terminal
@@ -163,9 +196,8 @@ El bot no depende de WhatsApp: produce mensajes con texto y opciones, y cada can
 
 ## Próximos pasos
 
-1. **Calendario nativo de WhatsApp** (WhatsApp Flows) para que las clientas elijan la fecha en un calendario dentro del chat.
-2. **Imagen de la agenda semanal** para el equipo.
-3. **Recordatorios y avisos con plantillas** aprobadas por Meta (llegan aunque no hayan escrito en 24 h).
+1. **Imagen de la agenda semanal** para el equipo.
+2. **Recordatorios y avisos con plantillas** aprobadas por Meta (llegan aunque no hayan escrito en 24 h).
 - **Reprogramar** una cita sin cancelarla.
 - Entender mensajes libres con IA (opcional; tiene costo por uso).
 - Varias sedes / otros tipos de negocio (barbería, consultorio) con la misma base.

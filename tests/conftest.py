@@ -45,6 +45,8 @@ def _fresh_db(monkeypatch):
         whatsapp_phone_number_id="",
         whatsapp_app_secret="",
         whatsapp_verify_token="verificame",
+        whatsapp_flow_id="",
+        whatsapp_flow_mode="published",
     ).items():
         monkeypatch.setattr(settings, name, value)
     yield
